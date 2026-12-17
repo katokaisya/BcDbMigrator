@@ -1,1 +1,16 @@
 /.idea/
+/composer.lock
+/vendor/
+/phpunit.xml
+/.phpunit.cache/
+/.phpunit.result.cache
+/tests/TestApp/logs/*
+!/tests/TestApp/logs/.gitkeep
+/tests/TestApp/tmp/*
+!/tests/TestApp/tmp/.gitkeep
+/tests/TestApp/webroot/files/*
+!/tests/TestApp/webroot/files/.gitkeep
+/tests/TestApp/config/.env
+/tests/TestApp/config/*.key
+/tests/TestApp/config/*.pem
+.DS_Store
