@@ -13,7 +13,8 @@ namespace BcDbMigrator\Command;
 
 use BaserCore\Utility\BcFolder;
 use BaserCore\Utility\BcZip;
-use BcDbMigrator\Controller\Component\BcDbMigrator5Component;
+use BcDbMigrator\Controller\Component\BcDbMigrator3Component;
+use BcDbMigrator\Utility\BackupInspector;
 use Cake\Command\Command;
 use Cake\Console\Arguments;
 use Cake\Console\ConsoleIo;
@@ -42,6 +43,13 @@ class BcDbMigratorCommand extends Command
             'help' => 'バックアップZipファイルのパス',
             'required' => true
         ]);
+        $parser->addOption('encoding', [
+            'help' => 'バックアップの CSV の文字コード（3系の管理画面のバックアップは SJIS、書き出しスクリプトの zip は UTF-8）',
+            'choices' => ['SJIS', 'UTF-8'],
+        ]);
+        $parser->addOption('theme', [
+            'help' => '3系のテーマのフォルダ。渡すと Pages/ の本文のファイルと DB のページの差を報告する',
+        ]);
         return $parser;
     }
 
@@ -58,6 +66,12 @@ class BcDbMigratorCommand extends Command
 
         if (!file_exists($path)) {
             $io->error('指定されたZipファイルが存在しません: ' . $path);
+            return static::CODE_ERROR;
+        }
+
+        $theme = $args->getOption('theme');
+        if ($theme && !is_dir($theme)) {
+            $io->error('指定されたテーマのフォルダが存在しません: ' . $theme);
             return static::CODE_ERROR;
         }
 
@@ -82,6 +96,19 @@ class BcDbMigratorCommand extends Command
             return static::CODE_ERROR;
         }
 
+        $version = BackupInspector::detect($tmpPath);
+        if ($version === 4) {
+            $io->error(BackupInspector::FOUR_SERIES_MESSAGE);
+            (new BcFolder($tmpPath))->delete();
+            return static::CODE_ERROR;
+        }
+        if ($version !== 3) {
+            $io->error('baserCMS 3系のバックアップと判定できませんでした（直下に baser/ と plugin/ が必要です）。');
+            (new BcFolder($tmpPath))->delete();
+            return static::CODE_ERROR;
+        }
+        $encoding = $args->getOption('encoding') ?: 'SJIS';
+
         // ダミーコントローラーのセットアップ
         $request = new ServerRequest();
         $controller = new class($request) extends Controller {
@@ -90,40 +117,31 @@ class BcDbMigratorCommand extends Command
         $controller->_tmpPath = $tmpPath;
 
         $registry = new ComponentRegistry($controller);
-        $migrator = new BcDbMigrator5Component($registry);
-
-        // コンポーネントの初期化
-        // startupイベントを手動で発火させるか、直接呼ぶ
+        $migrator = new BcDbMigrator3Component($registry);
+        $migrator->themePath = $theme ?: null;
         $migrator->startup(new Event('Controller.startup', $controller));
 
-        $io->out('マイグレーションを開始します...');
-        // encodingはデフォルトでUTF-8と仮定
-        if ($migrator->migrate('UTF-8')) {
-            $io->success('マイグレーションが完了しました。');
-            $newPassword = $migrator->getNewPassword();
-            if (env('HASH_TYPE') === 'sha1') {
-                $io->out('ユーザーのパスワードは以前のものを引き継いていますのでそのまま利用してください。');
-            } elseif ($newPassword) {
-                $io->out('すべてのユーザーのパスワードは、「' . $newPassword . '」にセットされています。');
-            }
-
-            // ZIP圧縮
-            $io->out('変換ファイルを圧縮しています...');
-            $version = str_replace(' ', '_', \BaserCore\Utility\BcUtil::getVersion());
-            $distPath = TMP . 'baserbackup_' . $version . '_' . date('Ymd_His') . '.zip';
-            $bcZip = new BcZip();
-            $bcZip->create($tmpPath, $distPath);
-            $io->success('変換ファイルを圧縮しました: ' . $distPath);
-
-            // 作業フォルダの削除
-            $folder = new BcFolder($tmpPath);
-            $folder->delete();
-
-            return static::CODE_SUCCESS;
-        } else {
-            $io->error('マイグレーションに失敗しました。ログを確認してください。');
+        $io->out('マイグレーションを開始します（文字コード: ' . $encoding . '）...');
+        if (!$migrator->migrate($encoding)) {
+            $io->error('マイグレーションに失敗しました。ログ（logs/migrate_db.log）を確認してください。');
             return static::CODE_ERROR;
         }
+        $io->success('マイグレーションが完了しました。');
+        $newPassword = $migrator->getNewPassword();
+        if (env('HASH_TYPE') === 'sha1') {
+            $io->out('ユーザーのパスワードは以前のものを引き継いでいますのでそのまま利用してください。');
+        } elseif ($newPassword) {
+            $io->out('すべてのユーザーのパスワードは、「' . $newPassword . '」にセットされています。');
+        }
+
+        // ZIP圧縮（画面の download() と同じ。直下に平らに並べ、_migration/ も含める）
+        $version = str_replace(' ', '_', \BaserCore\Utility\BcUtil::getVersion());
+        $distPath = TMP . 'baserbackup_' . $version . '_' . date('Ymd_His') . '.zip';
+        (new BcZip())->create($tmpPath, $distPath);
+        (new BcFolder($tmpPath))->delete();
+        $io->out('変換の報告は zip の中の ' . BcDbMigrator3Component::MIGRATION_DIR . '/MIGRATION_REPORT.md にあります。');
+        $io->out('出力: ' . $distPath);
+        return static::CODE_SUCCESS;
     }
 
     /**

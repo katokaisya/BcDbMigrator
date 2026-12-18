@@ -36,7 +36,7 @@ trait Legacy3TestTrait
 	 */
 	protected function loadLegacy3Backup(): string
 	{
-		$tmpPath = TMP . 'bc_db_migrator_legacy3' . DS;
+		$tmpPath = TMP . 'dbmigrator' . DS;
 		$this->removeLegacy3Dir($tmpPath);
 		$this->copyLegacy3Dir(dirname(__DIR__, 2) . DS . 'Fixture' . DS . 'Legacy3' . DS . 'backup', rtrim($tmpPath, DS));
 

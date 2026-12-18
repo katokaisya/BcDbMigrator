@@ -14,8 +14,10 @@
   });
 </script>
 
-<p>利用方法については、<a href="https://baserproject.github.io/5/migration_db_from_ver4" target="_blank">baserCMS４のデータベースを変換</a>をご覧ください。</p>
-<p>baserCMS4系のパスワードをそのまま引き継ぎたい場合は、<code>/config/.env</code> に以下の設定を追加してください。</p>
+<p>baserCMS 3系（3.0.9 以上）のバックアップ（zip）を、baserCMS 5系の「データメンテナンス」で復元できる形に変換します。</p>
+<p>4系のバックアップは 5.2.x ブランチの BcDbMigrator を使用してください。</p>
+<p>変換の報告（件数・警告・移さなかった表・文字が欠けた可能性・重点 QC のページなど）は、ダウンロードした zip の中の <code>_migration/</code> フォルダにあります。復元の前に確認してください。</p>
+<p>baserCMS 3系のパスワードをそのまま引き継ぎたい場合は、<code>/config/.env</code> に以下の設定を追加してください。</p>
 <pre>
 export HASH_TYPE="sha1"
 </pre>
@@ -35,7 +37,7 @@ export HASH_TYPE="sha1"
         <?php echo $this->BcAdminForm->label('encoding', '文字コード') ?>
       </th>
       <td class="bca-form-table__input">
-        <?php echo $this->BcAdminForm->control('encoding', ['type' => 'radio', 'options' => ['auto' => '自動判別', 'UTF-8' => 'UTF-8', 'SJIS-win' => 'SJIS'], 'value' => 'auto']) ?>
+        <?php echo $this->BcAdminForm->control('encoding', ['type' => 'radio', 'options' => ['SJIS' => 'SJIS（3系の管理画面のバックアップ）', 'UTF-8' => 'UTF-8（3系の書き出しスクリプトの zip）'], 'value' => 'SJIS']) ?>
         <?php echo $this->BcAdminForm->error('encoding') ?>
       </td>
     </tr>

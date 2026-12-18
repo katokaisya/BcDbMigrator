@@ -460,22 +460,32 @@ class BcDbMigratorComponent extends \Cake\Controller\Component
 	 */
 	protected function _loadCsv($db, $path)
 	{
+		// テスト中の AppTable::addPrefix() は、表の接続ではなく BaserCore.App の接続の接頭辞を使う
+		// （BcUtil::isTest() のときだけの分岐）。切り替えないと、CSV がテスト用 DB の本体の表に入る。
+		// _createTableBySchema() と同じく、読み込みの間だけ BaserCore.App を対象の接続にする
+		$appTable = TableRegistry::getTableLocator()->get('BaserCore.App');
+		$currentDb = $appTable->getConnection();
+		$appTable->setConnection($db);
 		$Folder = new \BaserCore\Utility\BcFolder($path);
 		$files = $Folder->read(true, true, true);
-		if (!empty($files[1])) {
-			foreach($files[1] as $file) {
-				if (preg_match('/\.csv/', $file)) {
-					$this->_sanitizeZeroDate($file);
-					try {
-						$this->dbService->loadCsv([
-							'path' => $file,
-							'encoding' => $this->encoding,
-							'dbConfigKeyName' => $db->configName()
-						]);
-					} catch (\Exception $e) {
+		try {
+			if (!empty($files[1])) {
+				foreach($files[1] as $file) {
+					if (preg_match('/\.csv/', $file)) {
+						$this->_sanitizeZeroDate($file);
+						try {
+							$this->dbService->loadCsv([
+								'path' => $file,
+								'encoding' => $this->encoding,
+								'dbConfigKeyName' => $db->configName()
+							]);
+						} catch (\Exception $e) {
+						}
 					}
 				}
 			}
+		} finally {
+			$appTable->setConnection($currentDb);
 		}
 		return true;
 	}

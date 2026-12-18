@@ -13,6 +13,8 @@ namespace BcDbMigrator\Controller\Admin;
 
 use BaserCore\Utility\BcUtil;
 use BaserCore\Utility\BcZip;
+use BcDbMigrator\Controller\Component\BcDbMigrator3Component;
+use BcDbMigrator\Utility\BackupInspector;
 use Cake\Filesystem\File;
 use Psr\Log\LogLevel;
 
@@ -29,9 +31,9 @@ class MigratorController extends \BaserCore\Controller\Admin\BcAdminAppControlle
     {
         parent::beforeFilter($event);
         $this->_tmpPath = TMP . 'dbmigrator' . DS;
-        $this->migrator = 'BcDbMigrator' . $this->getMajorVersion();
-        $migratorClass = '\\BcDbMigrator\\Controller\\Component\\' . $this->migrator . 'Component';
-        if (class_exists($migratorClass)) {
+        // このブランチ（5.4.x-legacy）は baserCMS 3 系 → 5 系の変換だけを扱う
+        $this->migrator = 'BcDbMigrator3';
+        if ($this->getMajorVersion() === '5') {
             $this->loadComponent('BcDbMigrator.' . $this->migrator);
         } else {
             $this->BcMessage->setWarning('このプラグインは、このバージョンのbaserCMSに対応していません。');
@@ -45,20 +47,21 @@ class MigratorController extends \BaserCore\Controller\Admin\BcAdminAppControlle
     {
         $this->setTitle('baserCMS DBマイグレーター');
         if ($this->getRequest()->is('post')) {
-            if ($this->_migrate($this->getRequest()->getData())) {
+            $error = null;
+            if ($this->_migrate($this->getRequest()->getData(), $error)) {
                 $version = str_replace(' ', '_', BcUtil::getVersion());
                 $this->getRequest()->getSession()->write('BcDbMigrator.file', 'baserbackup_' . $version . '_' . date('Ymd_His'));
                 $this->getRequest()->getSession()->delete('BcDbMigrator.downloaded');
-                $this->BcMessage->setInfo('バックアップデータのマイグレーションが完了しました。ダウンロードボタンよりダウンロードしてください。');
+                $this->BcMessage->setInfo('バックアップデータのマイグレーションが完了しました。ダウンロードボタンよりダウンロードしてください。変換の報告は zip の中の ' . BcDbMigrator3Component::MIGRATION_DIR . '/MIGRATION_REPORT.md にあります。');
                 $password = $this->{$this->migrator}->getNewPassword();
                 if (env('HASH_TYPE') === 'sha1') {
-                    $this->BcMessage->setInfo('ユーザーのパスワードは以前のものを引き継いていますのでそのまま利用してください。');
+                    $this->BcMessage->setInfo('ユーザーのパスワードは以前のものを引き継いでいますのでそのまま利用してください。');
                 } elseif ($password) {
                     $this->BcMessage->setInfo('すべてのユーザーのパスワードは、「' . $password . '」にセットされています。ログイン後のパスワードの変更をお願いします。');
                 }
                 $this->redirect(['action' => 'index']);
             } else {
-                $this->BcMessage->setError('バックアップデータのマイグレーションが失敗しました。バックアップデータに問題があります。ログファイルを確認してください。');
+                $this->BcMessage->setError($error ?? 'バックアップデータのマイグレーションが失敗しました。バックアップデータに問題があります。ログファイルを確認してください。');
                 $this->redirect(['action' => 'index']);
             }
         }
@@ -115,9 +118,10 @@ class MigratorController extends \BaserCore\Controller\Admin\BcAdminAppControlle
      * マイグレーション実行
      *
      * @param array $data リクエストデータ
+     * @param string|null $error 版の判定で止めたときの文言
      * @return bool
      */
-    protected function _migrate($data)
+    protected function _migrate($data, ?string &$error = null)
     {
         if (file_exists(LOGS . 'migrate_db.log')) unlink(LOGS . 'migrate_db.log');
         if ($data['backup']->getError() !== UPLOAD_ERR_OK) {
@@ -127,7 +131,17 @@ class MigratorController extends \BaserCore\Controller\Admin\BcAdminAppControlle
         if (!$this->_unzipUploadFileToTmp($data)) {
             return false;
         }
-        if (!$this->{$this->migrator}->migrate($data['encoding'])) {
+        $version = BackupInspector::detect($this->_tmpPath);
+        if ($version !== 3) {
+            $error = $version === 4
+                ? BackupInspector::FOUR_SERIES_MESSAGE
+                : 'baserCMS 3系のバックアップと判定できませんでした（直下に baser/ と plugin/ が必要です）。';
+            $this->log($error, LogLevel::ERROR, 'migrate_db');
+            (new \BaserCore\Utility\BcFolder())->delete($this->_tmpPath);
+            return false;
+        }
+        $encoding = ($data['encoding'] ?? '') === 'UTF-8' ? 'UTF-8' : 'SJIS';
+        if (!$this->{$this->migrator}->migrate($encoding)) {
             return false;
         }
         return true;
