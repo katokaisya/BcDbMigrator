@@ -1,0 +1,6 @@
+id,sort,name,title,description,contents,page_category_id,status,url,draft,author_id,publish_begin,publish_end,exclude_search,code,unlinked_mobile,unlinked_smartphone,created,modified
+1,1,index,トップページ,トップの説明,<p>トップの本文</p>,,1,/index,,1,,,0,,0,0,"2020-01-01 00:00:00","2020-01-01 00:00:00"
+2,2,index,シニアのトップ,,<p>シニアの本文</p>,3,1,/senior/index,,1,"2020-04-01 10:00:00","2030-03-31 23:59:59",0,,0,0,"2020-01-01 00:00:00","2020-01-01 00:00:00"
+3,3,flow,介護の流れ,,<p>流れの本文</p>,4,1,/senior/care/flow,,1,,,0,"<?php echo 1; ?>",0,0,"2020-01-01 00:00:00","2020-01-01 00:00:00"
+4,4,access,アクセス,,<p>アクセスの本文</p>,,1,/access,,1,,,0,"<script>console.log(""access"");</script>",0,0,"2020-01-01 00:00:00","2020-01-01 00:00:00"
+5,5,about,会社概要,,<p>会社?概要の本文</p>,,1,/about,,1,,,0,,0,0,"2020-01-01 00:00:00","2020-01-01 00:00:00"

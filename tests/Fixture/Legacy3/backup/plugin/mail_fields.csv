@@ -1,0 +1,5 @@
+id,mail_content_id,no,name,field_name,type,head,attention,before_attachment,after_attachment,source,size,rows,maxlength,options,class,separator,default_value,description,group_field,group_valid,valid,valid_ex,auto_convert,not_empty,use_field,no_send,sort,created,modified
+1,1,1,お名前,name,text,お名前,,,,,,,,,,,,,,,VALID_NOT_EMPTY,,,1,1,0,1,"2020-01-01 00:00:00","2020-01-01 00:00:00"
+2,1,2,メールアドレス,email,email,メールアドレス,,,,,,,,,,,,,,,VALID_EMAIL,,,1,1,0,2,"2020-01-01 00:00:00","2020-01-01 00:00:00"
+3,2,1,お名前,name,text,お名前,,,,,,,,,,,,,,,VALID_NOT_EMPTY,,,1,1,0,1,"2020-01-01 00:00:00","2020-01-01 00:00:00"
+4,2,2,メールアドレス,email,email,メールアドレス,,,,,,,,,,,,,,,VALID_EMAIL,,,1,1,0,2,"2020-01-01 00:00:00","2020-01-01 00:00:00"

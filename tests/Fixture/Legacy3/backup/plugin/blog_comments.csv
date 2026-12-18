@@ -1,0 +1,2 @@
+id,blog_content_id,blog_post_id,no,status,name,email,url,message,created,modified
+1,1,1,1,1,テスト投稿者,comment@example.com,,コメントの本文,"2020-01-01 00:00:00","2020-01-01 00:00:00"
