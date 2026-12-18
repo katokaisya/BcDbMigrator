@@ -42,15 +42,14 @@ trait Legacy3TestTrait
 
 		$controller = new Controller(new ServerRequest());
 		$migrator = new BcDbMigratorComponent(new ComponentRegistry($controller));
-		// startup() は変換用の接続を設定する。同じテストの中で 2 回目に呼ぶと設定が重なって落ちるため先に外す
-		ConnectionManager::drop($migrator->newDbConfigKeyName);
-		ConnectionManager::drop($migrator->oldDbConfigKeyName);
+		// startup() は変換用の接続を設定する。前のテストの設定が残っていると重なって落ちるため先に外す
+		$this->dropLegacy3Connections($migrator->newDbConfigKeyName, $migrator->oldDbConfigKeyName);
 		$migrator->startup(new Event('Controller.startup', $controller));
 		$migrator->coreFolder = 'baser';
 		$migrator->encoding = 'SJIS';
 		$this->legacy3Migrator = $migrator;
 
-		$this->dropLegacy3Tables();
+		$this->dropLegacy3OldTables();
 		$oldDb = ConnectionManager::get($migrator->oldDbConfigKeyName);
 		$this->execPrivateMethod($migrator, '_createTableBySchema', [$oldDb, $tmpPath . $migrator->coreFolder]);
 		$this->execPrivateMethod($migrator, '_createTableBySchema', [$oldDb, $tmpPath . 'plugin']);
@@ -77,6 +76,18 @@ trait Legacy3TestTrait
 	 */
 	protected function dropLegacy3Tables(): void
 	{
+		$this->dropLegacy3OldTables();
+		$this->dropLegacy3Connections(
+			$this->legacy3Migrator?->newDbConfigKeyName ?? 'bcNewDbMigrator',
+			$this->legacy3Migrator?->oldDbConfigKeyName ?? 'bcOldDbMigrator'
+		);
+	}
+
+	/**
+	 * bc_old_ の表だけを消す（接続は残す）
+	 */
+	private function dropLegacy3OldTables(): void
+	{
 		$name = $this->legacy3Migrator?->oldDbConfigKeyName ?? 'bcOldDbMigrator';
 		if (!in_array($name, ConnectionManager::configured(), true)) return;
 		$db = ConnectionManager::get($name);
@@ -85,6 +96,20 @@ trait Legacy3TestTrait
 			if (str_starts_with($table, $prefix)) {
 				$db->execute('DROP TABLE ' . $db->getDriver()->quoteIdentifier($table));
 			}
+		}
+	}
+
+	/**
+	 * 変換用の接続の設定と別名を外す
+	 *
+	 * テストの仕組み（ConnectionHelper::addTestAliases()）は、設定済みの接続に test_<名前> への別名を付ける。
+	 * 別名が残ると、次のテストで同じ名前の接続を作っても test_<名前>（存在しない）を探して落ちる。
+	 */
+	private function dropLegacy3Connections(string ...$names): void
+	{
+		foreach($names as $name) {
+			ConnectionManager::dropAlias($name);
+			ConnectionManager::drop($name);
 		}
 	}
 
