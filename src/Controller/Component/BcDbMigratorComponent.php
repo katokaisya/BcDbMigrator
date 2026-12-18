@@ -487,6 +487,9 @@ class BcDbMigratorComponent extends \Cake\Controller\Component
 	{
 		$dbConfig = ConnectionManager::getConfig('default');
 		$dbConfig['prefix'] = (!empty($dbConfig['prefix']))? $prefix . $dbConfig['prefix'] : $prefix;
+		// 列名を引用符で囲む。旧版の mail_fields の rows や、受信内容の項目名は MySQL 8 の予約語になりうる。
+		// 囲まないと INSERT が構文エラーになり、_loadCsv() では黙って 1 行も入らない
+		$dbConfig['quoteIdentifiers'] = true;
 		ConnectionManager::setConfig($dbConfigKeyName, $dbConfig);
 		return ConnectionManager::get($dbConfigKeyName);
 	}

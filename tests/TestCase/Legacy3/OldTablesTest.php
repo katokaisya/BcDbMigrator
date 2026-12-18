@@ -41,6 +41,18 @@ class OldTablesTest extends BcTestCase
 		$this->assertSame('テスト一郎', $contact[0]['name']);
 	}
 
+	/**
+	 * 3 系の mail_fields の rows は MySQL 8 の予約語。引用符で囲まないと CSV が 1 行も入らない
+	 */
+	public function testReservedWordColumnIsLoaded()
+	{
+		$this->loadLegacy3Backup();
+		$tables = new OldTables($this->legacy3Migrator->oldDbConfigKeyName);
+		$fields = $tables->rows('mail_fields');
+		$this->assertCount(4, $fields);
+		$this->assertArrayHasKey('rows', $fields[0]);
+	}
+
 	public function testMissingTableGivesEmpty()
 	{
 		$this->loadLegacy3Backup();
