@@ -1,63 +1,84 @@
-# BcDbMigrator plugin for baserCMS
-Database Migrator for baserCMS   
+# BcDbMigrator plugin for baserCMS（5.4.x-legacy：baserCMS 3 系 → 5 系）
 
-## Installation
-You can install this plugin into your baserCMS application using [composer](https://getcomposer.org).
+baserCMS 3 系（3.0.9 以上）のデータを、baserCMS 5.4.x の「データメンテナンス」で復元できる zip に変換するプラグインです。3 系の表から 5 系の行を直接作ります（4 系の形を経由しません）。
 
-The recommended way to install composer packages is:
+- 4 系のバックアップの変換には、`5.2.x` ブランチの BcDbMigrator を使ってください。このブランチに 4 系のバックアップを渡すと、その旨を表示して止まります。
+- 動作を保証するのは baserCMS 5.4.x です。
 
-```
-composer require baserproject/bc-db-migrator
-```
+## 手順の全体
 
-## Documentation
-See [baserCMS４のデータベースを変換](https://baserproject.github.io/5/migration_db_from_ver4)
+1. **3 系でデータを書き出す。** `legacy/baser3/BcDbMigratorExportShell.php` で、UTF-8 の zip に書き出します（`legacy/baser3/README.md`）。管理画面のバックアップ（SJIS）でも変換できますが、SJIS に無い文字が `?` に化けたまま残ります。
+2. **5 系で変換する。** 下の「変換」。
+3. **5 系で BcSeo を有効にする。** サイト・コンテンツの説明文とキーワードは、BcSeo の `seo_metas` に入ります。復元の前に有効にしておきます。
+4. **5 系の「データメンテナンス」で、出力の zip から復元する。**
+5. **zip の中の `_migration/` に沿って作業する。** 下の「変換の報告」。
 
-## コマンドライン実行
+## 変換
 
-コマンドラインからマイグレーションを実行できます。
+### コマンド
 
-`bin/cake bc_db_migrator <zipファイルパス>`
-
-### 引数
-- `path`（必須）: baserCMS 4 のバックアップZipファイルのパス。絶対パス・相対パスどちらでも指定可能です。
-
-### 実行例
 ```bash
-bin/cake bc_db_migrator basercms4_backup.zip
+bin/cake bc_db_migrator <zip のパス> [--encoding SJIS|UTF-8] [--theme <3 系のテーマのフォルダ>]
 ```
 
-### 出力
-- **データベース**: データは現在のbaserCMSデータベースに直接インポートされます。
-- **ファイル**: 変換されたCSVファイルとスキーマファイルは、`tmp/baserbackup_<バージョン>_<日時>.zip` に圧縮されて保存されます（例: `/var/www/html/tmp/baserbackup_5.1.0_20230101_120000.zip`）。保存先パスはコンソールに出力されます。
-- **一時ディレクトリ**: マイグレーション完了後、作業用一時ディレクトリ（`tmp/dbmigrator/`）は自動的に削除されます。
+- `--encoding`：CSV の文字コード。管理画面のバックアップは `SJIS`、書き出しシェルの zip は `UTF-8`。省略すると `SJIS`
+- `--theme`：3 系のテーマのフォルダ（省略可）。渡すと、テーマの `Pages/` にある本文のファイルと DB のページを突き合わせ、「DB に無いファイル」「本文が DB と違うファイル」を報告の警告に載せます
+- 終了コード：成功は 0。失敗したとき、4 系のバックアップのとき、3 系と判定できないときは 1
+- 出力：`tmp/baserbackup_<版>_<日時>.zip`（パスはコンソールに表示します）。作業用の `tmp/dbmigrator/` は終わったら消します
 
-### パスワードの取り扱い
+### 管理画面
 
-ユーザーパスワードの移行方法は、環境変数 `HASH_TYPE` の設定により異なります。
+「baserCMS DBマイグレーター」の画面で zip をアップロードし、文字コードを選んで変換します（既定は SJIS）。変換が終わると、出力の zip をダウンロードできます。
 
-- **`HASH_TYPE` が `sha1` の場合**:  
-  バックアップデータのパスワードがそのまま保持されます。マイグレーション後も従来のパスワードでログイン可能です。
+### パスワード
 
-- **上記以外の場合**:  
-  セキュリティ上の理由から、すべてのユーザーのパスワードが新しいランダムな文字列に変更されます。新しいパスワードはマイグレーション完了時にコンソールに表示されますので、ログイン後に必ず変更してください。
+環境変数 `HASH_TYPE` が `sha1` なら、3 系のパスワードをそのまま引き継ぎます。それ以外は、すべてのユーザーのパスワードを新しいランダムな文字列にし、変換の終わりに表示します。ログインしたら必ず変更してください。
 
-## 変換時に引き継がれないデータ
+## 出力の zip
 
-次のテーブルは、baserCMS 5 に対応するテーブルが無い、または
-baserCMS 5 側で作り直す必要があるため、**意図的に変換の対象外**としています。
-変換後、これらのデータは引き継がれません。
+直下には、5 系の復元が読む形（`<Table>Schema.php` と `<table>.csv`）で、変換が書いた表だけが並びます。CSV はすべて UTF-8 です。報告などは `_migration/` に入り、復元では読まれません。
 
-| テーブル | 引き継がれない理由 | 移行後に起きること |
-|---|---|---|
-| `dblogs` | baserCMS 5 では利用状況の記録方法が異なる | **ダッシュボードの「最近の動き」が空になります** |
-| `blog_configs` | baserCMS 5 ではブログの設定がブログごとの設定に統合されている | ブログ全体の設定を入れ直す必要があります |
-| `feed_configs` / `feed_details` | Feed プラグインは baserCMS 5 で廃止 | RSS 取り込みの設定は引き継がれません |
-| `mail_messages` | メールフォームごとの受信データは、フォーム単位のテーブル（`mail_message_1` など）に分かれており、スキーマが環境ごとに異なる | 受信履歴は別途移行してください |
+| ファイル | 中身 |
+| --- | --- |
+| `_migration/MIGRATION_REPORT.md` | 変換の報告 |
+| `_migration/file_moves.json` | アップロードファイルの置き場所の付け替え（元 → 先） |
+| `_migration/templates/Pages/migrated_page_<ID>.php` | コード欄があった固定ページのテンプレート。5 系のテーマの `templates/Pages/` に置きます |
 
-いずれも想定どおりの動作です。
-とくに `dblogs` は、移行直後に**ダッシュボードの「最近の動き」が空**になるため
-不具合に見えますが、仕様です。
+## 変換の報告
+
+`MIGRATION_REPORT.md` の節ごとに、復元のあとに行う作業です。
+
+| 節 | 作業 |
+| --- | --- |
+| 件数 | 変換元と書いた件数を、3 系の管理画面の件数と見比べる |
+| 警告 | 1 件ずつ確かめる |
+| 移さなかった表 | 理由を確かめる。サードパーティ製プラグインの表は、5 系版のプラグインで移し方を決める |
+| 文字が欠けた可能性 | 値に `?` を含む行。3 系の画面で元の文字を確かめて直す（SJIS のバックアップで起きる） |
+| ファイルの置き場所の付け替え | 3 系の `files/` を 5 系の `webroot/files/` へ写したあと、`file_moves.json` に沿ってフォルダの名前を変える（ブログ・メールのフォルダが、名前から 5 系の ID に変わる） |
+| 重点 QC のページ | コード欄があったページなど。表示を 3 系と見比べる |
+| 切った値 | `seo_metas` の 255 文字を超えた値。切ったあとの値でよいかを確かめる |
+| 落とした列 | 5 系に無い列。中身が要るなら別の方法で移す |
+
+## 変換しない表
+
+| 表 | 理由 |
+| --- | --- |
+| `contents` | 3 系の検索インデックス。5 系では管理画面の「検索インデックス」で作り直す |
+| `menus`・`global_menus`・`plugin_contents` | 5 系に無い表 |
+| `feed_*` | Feed は 5 系で廃止 |
+| `dblogs` | 5 系では利用状況の記録方法が異なる（ダッシュボードの「最近の動き」が空になる） |
+| `blog_configs` | 5 系ではブログごとの設定に統合されている |
+| そのほかの表 | サードパーティ製プラグインの表（5 系に表が無いため移さない） |
+
+使っていないモバイル・スマートフォンのカテゴリ（3 系の標準データ）は、サブサイトもフォルダも作らず、報告に載せます。
+
+## テスト
+
+```bash
+docker exec -w /var/www/html/plugins/BcDbMigrator <コンテナ> sh -c 'vendor/bin/phpunit --no-coverage'
+```
+
+テストのデータ（`tests/Fixture/Legacy3/`）は作った値だけです。作り直すときは `php tests/Fixture/Legacy3/build_csv.php` を流します。
 
 ## License
 Lincensed under the MIT lincense since version 2.0

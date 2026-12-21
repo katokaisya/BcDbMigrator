@@ -35,6 +35,20 @@ class BcDbMigrator3ComponentTest extends BcTestCase
 
 	public function setUp(): void
 	{
+		$this->setUpWith('SJIS');
+	}
+
+	/**
+	 * テスト用データを一時フォルダに写して変換する
+	 *
+	 * 変換は実際には 1 回ごとに別のリクエスト・プロセスで流れる。同じテストの中で流し直すときは、
+	 * tearDown() のあとにこれを呼び、テストの間と同じ後片付けを挟む
+	 *
+	 * @param string $encoding 変換に渡す CSV の文字コード
+	 * @param bool $toUtf8 写したあと CSV を UTF-8 に直す（3 系の書き出しスクリプトの zip を模す）
+	 */
+	private function setUpWith(string $encoding, bool $toUtf8 = false): void
+	{
 		parent::setUp();
 		// 変換は 5 系の表に標準テーマの初期データを入れる。テスト用アプリには BcThemeSample が無いので BcFront を使う
 		$this->defaultFrontTheme = Configure::read('BcApp.defaultFrontTheme');
@@ -42,6 +56,11 @@ class BcDbMigrator3ComponentTest extends BcTestCase
 		$this->tmpPath = TMP . 'dbmigrator' . DS;
 		$this->removeLegacy3Dir($this->tmpPath);
 		$this->copyLegacy3Dir(dirname(__DIR__, 3) . DS . 'Fixture' . DS . 'Legacy3' . DS . 'backup', rtrim($this->tmpPath, DS));
+		if ($toUtf8) {
+			foreach(glob($this->tmpPath . '{baser,plugin}' . DS . '*.csv', GLOB_BRACE) as $csv) {
+				file_put_contents($csv, mb_convert_encoding(file_get_contents($csv), 'UTF-8', 'SJIS-win'));
+			}
+		}
 
 		$controller = new class(new ServerRequest()) extends Controller {
 			public $_tmpPath;
@@ -50,7 +69,65 @@ class BcDbMigrator3ComponentTest extends BcTestCase
 		$this->migrator = new BcDbMigrator3Component(new ComponentRegistry($controller));
 		$this->dropLegacy3Connections($this->migrator->newDbConfigKeyName, $this->migrator->oldDbConfigKeyName);
 		$this->migrator->startup(new Event('Controller.startup', $controller));
-		$this->assertTrue($this->migrator->migrate('SJIS'), $this->migrateLog());
+		$this->assertTrue($this->migrator->migrate($encoding), $this->migrateLog());
+	}
+
+	/**
+	 * 出力のファイルの一覧と CSV の中身（users の password の列は除く）
+	 */
+	private function outputSnapshot(): array
+	{
+		$snapshot = [];
+		$base = strlen($this->tmpPath);
+		$iterator = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($this->tmpPath, \FilesystemIterator::SKIP_DOTS));
+		foreach($iterator as $file) {
+			$path = substr($file->getPathname(), $base);
+			// 変換元（baser/・plugin/）は入力なので比べない
+			if (str_starts_with($path, 'baser' . DS) || str_starts_with($path, 'plugin' . DS)) continue;
+			if (!str_ends_with($path, '.csv')) {
+				$snapshot[$path] = true;
+				continue;
+			}
+			$rows = [];
+			$fp = fopen($file->getPathname(), 'r');
+			$head = fgetcsv($fp, null, ',', '"', '\\');
+			$passwordIndex = $path === 'users.csv' ? array_search('password', $head, true) : false;
+			$rows[] = $head;
+			while(($row = fgetcsv($fp, null, ',', '"', '\\')) !== false) {
+				if ($passwordIndex !== false) unset($row[$passwordIndex]);
+				$rows[] = $row;
+			}
+			fclose($fp);
+			$snapshot[$path] = $rows;
+		}
+		ksort($snapshot);
+		return $snapshot;
+	}
+
+	public function testRunningTwiceGivesSameOutput()
+	{
+		$first = $this->outputSnapshot();
+		$this->tearDown();
+		$this->setUpWith('SJIS');
+		$second = $this->outputSnapshot();
+		$this->assertSame(array_keys($first), array_keys($second));
+		foreach($first as $path => $content) {
+			$this->assertSame($content, $second[$path], $path);
+		}
+	}
+
+	public function testUtf8ExportIsAccepted()
+	{
+		$this->tearDown();
+		$this->setUpWith('UTF-8', true);
+		$section = $this->section('文字が欠けた可能性');
+		preg_match_all('/^\| [a-z0-9_]+ \| \S+ \| \S+ \|$/m', $section, $matches);
+		$this->assertSame(['| pages | 5 | contents |'], $matches[0]);
+
+		$pages = file_get_contents($this->tmpPath . 'pages.csv');
+		$this->assertStringContainsString('トップの本文', $pages);
+		$this->assertStringContainsString('会社?概要の本文', $pages);
+		$this->assertStringContainsString('トップページ', file_get_contents($this->tmpPath . 'contents.csv'));
 	}
 
 	public function tearDown(): void
